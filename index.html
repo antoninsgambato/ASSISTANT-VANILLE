@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🚐 Vanille — Assistant</title>
+  <style>
+    :root {
+      --cream: #fdf6e3;
+      --orange: #e8943a;
+      --dark-orange: #c9732a;
+      --brown: #5c3d1e;
+      --white: #ffffff;
+      --light: #f5f0e8;
+      --border: #e0d4c0;
+      --text: #3a2a1a;
+      --muted: #8a7a6a;
+      --shadow: rgba(92,61,30,0.12);
+      color-scheme: light;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--cream);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── ERROR OVERLAY ── */
+    #setup-overlay {
+      position: fixed; inset: 0;
+      background: rgba(92,61,30,0.6);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100; padding: 20px;
+    }
+    #setup-overlay.hidden { display: none; }
+    .setup-card {
+      background: var(--white); border-radius: 16px;
+      padding: 28px 24px; max-width: 420px; width: 100%;
+      box-shadow: 0 8px 32px rgba(0,0,0,.25);
+    }
+    .setup-card h2 { font-size:1.15rem; color:var(--dark-orange); margin-bottom:8px; }
+    .setup-card p  { font-size:.85rem; color:var(--muted); line-height:1.5; }
+
+    /* ── HEADER ── */
+    header {
+      background: linear-gradient(135deg, var(--orange), var(--dark-orange));
+      color: #fff;
+      padding: 13px 18px;
+      display: flex; align-items: center; gap: 13px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px var(--shadow);
+    }
+    .van-emoji { font-size: 2rem; line-height: 1; }
+    .header-text h1 { font-size: 1.15rem; font-weight: 700; }
+    .header-text p  { font-size: .75rem; opacity:.87; margin-top:1px; }
+    .header-pill {
+      margin-left:auto; background:rgba(255,255,255,.2);
+      border:1px solid rgba(255,255,255,.35); border-radius:20px;
+      padding:3px 11px; font-size:.72rem; font-weight:600; white-space:nowrap;
+    }
+
+    /* ── CHAT ── */
+    #chat {
+      flex:1; overflow-y:auto; padding:16px 14px;
+      display:flex; flex-direction:column; gap:13px;
+      scroll-behavior:smooth;
+    }
+    #chat::-webkit-scrollbar { width:4px; }
+    #chat::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+    .msg { display:flex; gap:9px; align-items:flex-end; animation:fadein .22s ease; }
+    .msg.user { flex-direction:row-reverse; }
+    @keyframes fadein { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:translateY(0)} }
+
+    .avatar {
+      width:32px; height:32px; border-radius:50%;
+      display:flex; align-items:center; justify-content:center;
+      font-size:1rem; flex-shrink:0;
+    }
+    .avatar.bot  { background:var(--orange); }
+    .avatar.user { background:var(--brown); }
+
+    .bubble {
+      max-width:min(82%, 560px);
+      padding:10px 14px; border-radius:17px;
+      font-size:.875rem; line-height:1.6;
+      box-shadow:0 1px 4px var(--shadow);
+    }
+    .bubble.bot {
+      background:var(--white); border:1px solid var(--border);
+      border-bottom-left-radius:4px; color:var(--text);
+    }
+    .bubble.user {
+      background:var(--orange); color:#fff;
+      border-bottom-right-radius:4px;
+    }
+    .bubble strong { font-weight:600; }
+    .bubble ol, .bubble ul { padding-left:17px; margin:5px 0; }
+    .bubble li { margin-bottom:3px; }
+    .bubble p { margin-bottom:6px; }
+    .bubble p:last-child { margin-bottom:0; }
+
+    /* typing */
+    .dots { display:flex; gap:5px; align-items:center; padding:3px 2px; }
+    .dots span {
+      width:7px; height:7px; background:var(--orange); border-radius:50%;
+      animation:bounce 1.1s infinite;
+    }
+    .dots span:nth-child(2){animation-delay:.18s}
+    .dots span:nth-child(3){animation-delay:.36s}
+    @keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
+
+    /* ── QUICK BUTTONS ── */
+    #quickrow {
+      padding:0 14px 9px; display:flex; flex-wrap:wrap; gap:6px; flex-shrink:0;
+    }
+    .qbtn {
+      background:var(--white); border:1.5px solid var(--orange); color:var(--orange);
+      border-radius:18px; padding:5px 12px; font-size:.77rem; font-weight:500;
+      cursor:pointer; transition:all .16s; white-space:nowrap; font-family:inherit;
+    }
+    .qbtn:hover { background:var(--orange); color:#fff; }
+
+    /* ── INPUT ── */
+    #inputbar {
+      background:var(--white); border-top:1px solid var(--border);
+      padding:10px 14px; display:flex; gap:9px; align-items:flex-end; flex-shrink:0;
+    }
+    #userinput {
+      flex:1; background:var(--light); border:1.5px solid var(--border);
+      border-radius:20px; padding:9px 15px; font-size:.875rem; font-family:inherit;
+      color:var(--text); resize:none; outline:none; max-height:110px;
+      line-height:1.4; transition:border-color .16s;
+    }
+    #userinput:focus { border-color:var(--orange); }
+    #userinput::placeholder { color:var(--muted); }
+    #sendbtn {
+      width:42px; height:42px; border-radius:50%; background:var(--orange);
+      border:none; color:#fff; font-size:1.1rem; cursor:pointer;
+      display:flex; align-items:center; justify-content:center;
+      transition:background .16s; flex-shrink:0;
+    }
+    #sendbtn:hover { background:var(--dark-orange); }
+    #sendbtn:disabled { background:#ccc; cursor:default; }
+
+    footer {
+      text-align:center; padding:4px; font-size:.68rem; color:var(--muted);
+      background:var(--white); border-top:1px solid var(--border); flex-shrink:0;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══ ERROR OVERLAY (non-configurable publiquement) ═══ -->
+<div id="setup-overlay" class="hidden">
+  <div class="setup-card">
+    <h2>⚠️ Assistant temporairement indisponible</h2>
+    <p>Une erreur de configuration empêche l'assistant de fonctionner. Veuillez contacter Antonin via Yescapa.</p>
+  </div>
+</div>
+
+<!-- ═══ MAIN APP ═══ -->
+<header>
+  <div class="van-emoji">🚐</div>
+  <div class="header-text">
+    <h1>Vanille — Assistant locataires</h1>
+    <p>Hanroad Trek 5+XL · Posez vos questions sur le van</p>
+  </div>
+  <div class="header-pill">IA disponible 24h/7j</div>
+</header>
+
+<div id="chat"></div>
+
+<div id="quickrow">
+  <button class="qbtn" onclick="askQuick('Comment ouvrir le toit relevable ?')">🔼 Toit</button>
+  <button class="qbtn" onclick="askQuick('Comment allumer le chauffage Webasto ?')">🔥 Chauffage</button>
+  <button class="qbtn" onclick="askQuick('Comment avoir de l\'eau au robinet ?')">💧 Eau</button>
+  <button class="qbtn" onclick="askQuick('Comment utiliser le réchaud à gaz ?')">🍳 Réchaud</button>
+  <button class="qbtn" onclick="askQuick('Comment recharger la batterie du van ?')">🔋 Batterie</button>
+  <button class="qbtn" onclick="askQuick('Comment installer les couchages ?')">🛏 Couchages</button>
+  <button class="qbtn" onclick="askQuick('Que faire si j\'ai une odeur de gaz ?')">⚠️ Urgence</button>
+  <button class="qbtn" onclick="askQuick('Comment vider les eaux usées ?')">🪣 Eaux usées</button>
+</div>
+
+<div id="inputbar">
+  <textarea id="userinput" placeholder="Posez votre question… / Ask a question in English too" rows="1"
+    onkeydown="onKey(event)" oninput="resizeTa(this)"></textarea>
+  <button id="sendbtn" onclick="send()">➤</button>
+</div>
+
+<footer>Vanille · Hanroad Trek 5+XL · Propriétaire : Antonin · Yescapa #96446</footer>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  KNOWLEDGE BASE (notice Hanroad Trek 5+XL + Yescapa)
+// ═══════════════════════════════════════════════════════
+const KNOWLEDGE = `
+=== VAN VANILLE — YESCAPA ===
+Nom : Vanille | Modèle : Hanroad Trek 5+XL (fabrication française)
+Propriétaire : Antonin (parle français et anglais)
+Départ : Paris 75013 / Saint-Denis | 139€/jour | Caution : 1 000€
+5 places assises, 4 couchages, 4 places repas | 0,25€/km supplémentaire
+Options : literie, serviettes, chaînes à neige, toilettes portables
+Règles : pas d'animaux, pas de fumée dans le van
+Dimensions : L 5480×l 1950×h 2000mm (toit fermé), 3000mm toit ouvert
+
+=== AVANT LE DÉPART — CHECKLIST ===
+• Vérifier documents (carte grise, assurance, constat amiable)
+• Extincteur, triangle de signalisation, gilet de sécurité
+• Feux fonctionnels (route, stop, clignotants, détresse, recul)
+• Pression des pneus correcte
+• Toit relevable FERMÉ et verrouillé
+• Banquette coulissante VERROUILLÉE (barre transversale en bas, position A)
+• Tiroirs verrouillés (levier en position B)
+• Table démontée et rangée dans la soute
+• Robinet de gaz OBLIGATOIREMENT fermé pendant les trajets
+• Tour complet du van avant de démarrer
+
+=== PANNEAU DE COMMANDE CBE PC210 ===
+Tableau de commande intérieur :
+- Bouton 1 (Marche/Arrêt) : appuyer 2 secondes pour allumer ou éteindre
+- Bouton 2 (Batteries) : affiche tension batterie moteur et cellule
+- Bouton 3 (Eau propre) : affiche niveau réservoir en % / appuyer >4s pour mode remplissage
+- Bouton 4 (Éclairages/USB) : allume/éteint les LEDs et prises USB
+- Bouton 5 (Pompe à eau) : active/désactive la pompe eau propre
+- Bouton 6 (Programmation) : personnalisation et réglage des alarmes
+Alarmes : réservoir eau vide (<10%), eaux usées plein, batterie moteur/cellule faible
+
+=== BATTERIE & ÉLECTRICITÉ ===
+Deux batteries : moteur (châssis) et cellule (équipements). Ne jamais intervertir.
+Recharge : 1) câble 230V (prise côté conducteur) → brancher d'abord sur le van 2) alternateur (en roulant) 3) panneau solaire (si équipé)
+Sur 230V : icône "réseau" s'affiche sur CBE PC210.
+Protection cellule : si tension <10V → pompe, chauffage, éclairage coupés. Rétablissement 1min : appuyer sur marche/arrêt.
+Alarmes : 1 bip + clignotement = 11,5V (réserve), 2 bips = 10,5V (déchargée).
+Après longue immobilisation : charger ≥12h avant départ. Démarrer tous les 15 jours.
+Prises USB : cuisine, porte-revue, soute (USB-A 5V/2,4A, USB-C 5V/3,6A) et toit (USB-A 5V/1,5A, USB-C 5V/3A).
+Prise 230V intérieure (côté cuisine) : uniquement si branché au réseau.
+Convertisseur 12V→230V (option, 700W max) : droite du réfrigérateur.
+Coupe-circuit (dans la soute) : TOUJOURS éteindre le chauffage Webasto via son panneau avant de couper.
+
+=== TOIT RELEVABLE — OUVERTURE ===
+INTERDIT de rouler avec le toit ouvert. Pas d'ouverture par vent >50km/h, orage ou forte pluie. Retirer les charges de la galerie avant.
+1. Déclipser l'habillage de toit du bord du lit
+2. Lever la grenouillère et la plaquer sur l'aimant de maintien
+3. Appuyer sur le bouton de sangle, dégager la boucle (des deux côtés)
+4. Lever le papillon de l'écrou, tourner d'un quart de tour (des deux côtés)
+5. Pousser simultanément sur les 2 poignées → toit se déploie et se verrouille automatiquement
+6. Soulever le lit (pour dormir : baisser à l'horizontale)
+7. Installer le filet antichute (sangles sur les poignées)
+Poids max : 2×100 kg allongé, 100 kg assis au pied du lit.
+Lit supérieur déconseillé aux enfants de moins de 6 ans.
+
+=== TOIT RELEVABLE — FERMETURE ===
+1. Se garer à l'abri du vent, ouvrir porte latérale
+2. Fermer rideaux et moustiquaires de la toile
+3. Rien sur le matelas, matelas bien dans son coffre
+4. Détacher l'habillage de toit (laisser suspendre)
+5. Rabaisser le lit
+6. Tirer uniformément sur les poignées pour refermer
+7. Tirer la toile à l'intérieur (éviter contact avec les pantographes)
+8. Enrouler la toile au niveau des grenouillères
+9. Détacher les grenouillères des aimants
+10. Verrouiller les grenouillères (écrous papillons en sens HORAIRE)
+11. Vérifier compression du toit
+12. Verrouiller les sangles de sécurité
+13. Reclipser l'habillage de toit
+JAMAIS utiliser de tendeur autour de la toile (risque détérioration + perte garantie).
+
+=== COUCHAGES ===
+Lit supérieur : ouvrir le toit relevable, baisser le lit à l'horizontale, installer le filet antichute.
+
+Banquette arrière fixe (couchage bas) :
+1. Baisser les appuis-tête
+2. Tirer sur la barre transversale
+3. Lever la poignée de l'assise et basculer l'assise arrière
+4. Basculer le dossier
+5. Basculer la plage arrière vers la soute → couchage prêt
+Avant de rouler : remettre en place et vérifier que la banquette est verrouillée.
+
+Banquette coulissante :
+1. Verrouiller les tiroirs (levier position B)
+2. Barre transversale en position basse (A = verrouillé)
+3. Coulisser la banquette vers l'avant si nécessaire
+4. Lever la barre de manœuvre par le milieu pour déverrouiller l'assise
+5. Basculer l'assise coulissante
+6. Baisser les appuis-tête, tirer sur le levier
+7. Basculer le dossier, tirer la sangle de la plage arrière
+8. Basculer le matelas → couchage prêt
+Ne jamais déplacer la banquette en position couchage.
+
+Table : plateau + trépied + tube (soute) → déplier trépied, emboîter tube, emboîter plateau. Rail mural disponible. INTERDITE pendant la conduite.
+
+=== EAU PROPRE — REMPLISSAGE ===
+Réservoir 80L. Orifice extérieur GAUCHE (ne pas confondre avec carburant !).
+1. CBE PC210 bouton 3 : appuyer >4s → écran "Remplissage" + bip
+2. Ouvrir bouchon avec clé spécifique
+3. Brancher tuyau et remplir
+4. Signaux : 1 bip court=75%, 2 bips=85%, 1 bip long=95%
+5. Appuyer bouton pour quitter, retirer tuyau, verrouiller bouchon
+
+=== EAU PROPRE — UTILISATION ROBINET ===
+1. Vérifier niveau (bouton 3 CBE PC210)
+2. Activer pompe à eau (bouton 5) — ne jamais faire fonctionner à sec !
+3. Relever le robinet mitigeur de l'évier
+4. Tourner le levier pour régler chaud/froid
+5. Lever le levier = eau coule / Abaisser = ferme
+
+=== CHAUFFE-EAU & EAU CHAUDE (option) ===
+Sous le réfrigérateur. 8L, température fixe ≈70°C. Risque de brûlure.
+Démarrage au gaz : pompe à eau activée + gaz ouvert → appuyer bouton chauffage gaz (s'allume bleu) → régler température.
+Démarrage électrique (uniquement si branché 230V) : appuyer bouton chauffage électrique → Eco≈40°C, Temp Max≈70°C.
+Douchette : dans placard au-dessus bouteille gaz. Raccordement à l'arrière. Connecter le raccord, activer pompe, levier pour couler. Toujours retirer avant de fermer le hayon. Arrêter la pompe quand douchette déconnectée.
+
+=== EAUX USÉES — VIDANGE ===
+Réservoir 40L sous le van. Alarme CBE PC210 quand plein.
+Uniquement dans stations de vidange, campings, aires de services (jamais dans les caniveaux).
+Robinet de vidange sous le van côté gauche : antihoraire=ouvrir, horaire=fermer.
+Vidange eau propre : retirer tiroir et tablette cuisine, robinet antihoraire, refermer.
+
+=== GAZ — BOUTEILLE ===
+Type : Camping Gaz butane 907 (norme EN 15202). À <0°C : utiliser propane.
+Pendant les trajets : fermer le robinet OBLIGATOIREMENT.
+Ouvrir : sens antihoraire. Fermer : sens horaire.
+Robinet sous réchaud/chauffe-eau : axe parallèle au tuyau = ouvert, perpendiculaire = fermé.
+Changer la bouteille : à l'air libre, loin des flammes, fermer tous les robinets avant.
+
+=== RÉCHAUD À GAZ ===
+Ne pas utiliser en roulant. Ne pas utiliser comme chauffage.
+1. Ouvrir arrivée gaz (robinet bouteille + robinet sous réchaud)
+2. Éloigner matériaux inflammables
+3. Ouvrir complètement les rideaux de la fenêtre et les attacher
+4. Bouton de réglage sur "petite flamme" → appuyer sur l'allumeur piézoélectrique
+5. Régler la flamme
+Éteindre : bouton sur "0", attendre refroidissement, fermer robinet gaz.
+
+=== CHAUFFAGE WEBASTO ===
+Commande à droite de la porte coulissante. LED de statut :
+🟢 Vert fixe = chauffage | 🔵 Bleu = ventilation | ⚪ Blanc = arrêt | 🔴 Rouge clignotant = erreur
+Démarrage rapide : appuyer sur la touche de démarrage instantané → écran affiche menu Chauffage → sélectionner température → confirmer → LED verte.
+Via menu : tourner bouton sur "Chauffage" → confirmer → niveau (Normal/Eco/Boost) → température → confirmer.
+IMPORTANT : cycle d'arrêt avec ventilation après extinction. Ne JAMAIS couper l'électricité pendant ce cycle.
+Toujours éteindre via le panneau Webasto avant de couper le coupe-circuit.
+
+=== RÉFRIGÉRATEUR ===
+51L. Thermostat : tourner dans le sens horaire pour démarrer. Réglage recommandé : 5-6°C.
+Allumer 6h avant d'y mettre des aliments. Ne jamais boucher les grilles de ventilation.
+Système blocage porte : A = fonctionnement normal, B = aération.
+Dégivrage (givre >3mm) : éteindre (position 0), attendre fonte naturelle, nettoyer, sécher.
+Pour arrêt prolongé : éteindre, dégivrer, nettoyer, sécher, porte en position aération (B).
+
+=== ÉCLAIRAGES ===
+Général : bouton 4 CBE PC210 → tous les éclairages et prises USB.
+Seuil cuisine : interrupteur à droite du réfrigérateur.
+Cuisine : interrupteur à l'extrémité droite du bandeau LED.
+Côté porte-revue : double interrupteur (bandeau LED + éclairage porte-revue).
+Liseuses arrière : appuyer sur le logo au centre de l'interrupteur.
+Toit relevable : interrupteur gauche = LED gauche, interrupteur droit = LED droite.
+Dessous banquette & coffre : lampes à temporisation automatiques à l'ouverture.
+
+=== URGENCES ===
+ODEUR DE GAZ :
+1. Évacuer tous les occupants
+2. Ouvrir portes et fenêtres
+3. Fermer le robinet de gaz
+4. NE PAS allumer/éteindre la lumière
+5. NE PAS actionner d'interrupteur électrique
+6. NE PAS téléphoner dans la zone
+7. NE PAS allumer de flamme
+8. Appeler les secours si nécessaire
+
+INCENDIE :
+1. Évacuer tous les occupants
+2. Couper l'alimentation électrique
+3. Fermer le robinet de gaz
+4. Appeler les pompiers : 18 ou 112
+5. Si sans danger, utiliser l'extincteur
+
+=== DÉPANNAGE ===
+Éclairage ne fonctionne pas : CBE PC210 allumé ? Coupe-circuit sur ON ? Fusible 20A LEDs OK ?
+Réfrigérateur HS : batterie chargée ? Thermostat ≠ 0 ? Fusible 30A "Réfrigérateur/USB" OK ?
+Pas d'eau : réservoir rempli ? Pompe activée (bouton 5 CBE) ? Robinet de vidange fermé ? Fusible 5A "Pompe à eau" OK ?
+Pas de gaz : bouteille non vide ? Robinet bouteille ouvert ? Temp >0°C (ou propane si froid) ? Robinet sous réchaud ouvert ?
+Chauffage LED rouge : acquitter le défaut via le bouton de commande. Si persistant : contacter Antonin.
+Batterie très faible (<10V) : brancher 230V ou rouler. Appuyer marche/arrêt CBE pour 1 min de rétablissement.
+
+=== HIVERNAGE ===
+Vidanger eau propre + eaux usées. Robinets en position médiane. Vider chauffe-eau. Éteindre et sécher réfrigérateur (porte en aération). Retirer bouteille de gaz. Charger batterie cellule à fond. Si possible, laisser branché au 230V.
+`;
+
+// ═══════════════════════════════════════════════════════
+//  ⚠️  CONFIGURATION — REMPLACEZ LA VALEUR CI-DESSOUS
+//  Obtenez votre clé sur https://console.anthropic.com
+//  Pensez à définir un plafond de dépenses (ex: 5€/mois)
+// ═══════════════════════════════════════════════════════
+const ANTHROPIC_API_KEY = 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; // ← remplacer par sk-ant-…
+
+function getKey() { return ANTHROPIC_API_KEY; }
+
+// ═══════════════════════════════════════════════════════
+//  CHAT UI
+// ═══════════════════════════════════════════════════════
+const chatEl  = document.getElementById('chat');
+const inputEl = document.getElementById('userinput');
+const sendBtn = document.getElementById('sendbtn');
+
+let busy = false;
+
+function init() {
+  if (!getKey() || getKey() === 'VOTRE_CLE_API_ICI') {
+    document.getElementById('setup-overlay').classList.remove('hidden');
+    return;
+  }
+  addBot(`Bonjour ! 👋 Je suis l'assistant IA de <strong>Vanille</strong>, votre van Hanroad Trek 5+XL.<br><br>Je peux répondre à toutes vos questions sur l'utilisation du van : toit relevable, chauffage Webasto, eau, gaz, couchages, batterie…<br><br>Utilisez les boutons ci-dessus ou tapez directement votre question. <em>English questions welcome too!</em>`);
+}
+
+window.addEventListener('load', init);
+
+function addBubble(role, html) {
+  const msg = document.createElement('div');
+  msg.className = `msg ${role}`;
+  const av  = document.createElement('div');
+  av.className = `avatar ${role}`;
+  av.textContent = role === 'bot' ? '🚐' : '👤';
+  const bub = document.createElement('div');
+  bub.className = `bubble ${role}`;
+  bub.innerHTML = html;
+  msg.appendChild(av);
+  msg.appendChild(bub);
+  chatEl.appendChild(msg);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function addBot(html) { addBubble('bot', html); }
+
+function showTyping() {
+  const msg = document.createElement('div');
+  msg.className = 'msg bot'; msg.id = 'typing';
+  const av  = document.createElement('div');
+  av.className = 'avatar bot'; av.textContent = '🚐';
+  const bub = document.createElement('div');
+  bub.className = 'bubble bot';
+  bub.innerHTML = '<div class="dots"><span></span><span></span><span></span></div>';
+  msg.appendChild(av); msg.appendChild(bub);
+  chatEl.appendChild(msg);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+function removeTyping() { const t = document.getElementById('typing'); if (t) t.remove(); }
+
+function mdToHtml(text) {
+  return text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/^#{1,3}\s+(.+)$/gm,'<strong>$1</strong>')
+    .replace(/^[\*\-]\s+(.+)$/gm,'• $1')
+    .replace(/^\d+\.\s+(.+)$/gm,'$&')
+    .replace(/\n{2,}/g,'</p><p>')
+    .replace(/\n/g,'<br>')
+    .replace(/^/,'<p>').replace(/$/,'</p>');
+}
+
+async function callClaude(userMsg) {
+  const key = getKey();
+  const systemPrompt = `Tu es l'assistant de "Vanille", un van aménagé Hanroad Trek 5+XL loué par Antonin sur Yescapa.
+Réponds aux questions des locataires en te basant UNIQUEMENT sur la base de connaissances ci-dessous.
+Sois chaleureux, clair et pratique. Donne des instructions étape par étape quand c'est une procédure.
+Si la question est en anglais, réponds en anglais. Sinon réponds en français.
+Si l'information n'est pas dans la base de connaissances, dis-le honnêtement et suggère de contacter Antonin via Yescapa.
+N'invente jamais de procédure ou d'information non présente dans la base de connaissances.
+
+BASE DE CONNAISSANCES :
+${KNOWLEDGE}`;
+
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 800,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userMsg }]
+    })
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    if (response.status === 401) throw new Error('Clé API invalide. Vérifiez votre clé dans les paramètres (⚙️).');
+    if (response.status === 429) throw new Error('Trop de requêtes. Attendez quelques secondes et réessayez.');
+    throw new Error(err.error?.message || `Erreur ${response.status}`);
+  }
+
+  const data = await response.json();
+  return data.content?.[0]?.text || 'Pas de réponse reçue.';
+}
+
+async function send() {
+  const q = inputEl.value.trim();
+  if (!q || busy) return;
+
+  addBubble('user', q.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'));
+  inputEl.value = '';
+  inputEl.style.height = 'auto';
+  busy = true;
+  sendBtn.disabled = true;
+  showTyping();
+
+  try {
+    const answer = await callClaude(q);
+    removeTyping();
+    addBot(mdToHtml(answer));
+  } catch (err) {
+    removeTyping();
+    addBot(`<strong>⚠️ Erreur :</strong> ${err.message}<br><br>Si le problème persiste, contactez <strong>Antonin via Yescapa</strong>.`);
+  } finally {
+    busy = false;
+    sendBtn.disabled = false;
+    inputEl.focus();
+  }
+}
+
+function askQuick(q) { inputEl.value = q; send(); }
+function onKey(e) { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); send(); } }
+function resizeTa(el) { el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,110)+'px'; }
+</script>
+</body>
+</html>
